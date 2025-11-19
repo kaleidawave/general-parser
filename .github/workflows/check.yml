@@ -1,0 +1,29 @@
+name: Build assets for projects
+
+on: push
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    env: { GH_TOKEN: "${{ github.token }}" }
+
+    steps:
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+    - uses: oven-sh/setup-bun@v2
+    - uses: kaleidawave/release-downloader@improvements
+      with: { items: 'kaleidawave/experiments@assets[spectra]' }
+
+    - name: Check
+      run: cargo check
+
+    - name: Test
+      run: cargo test
+
+    - name: Test (JavaScript)
+      run: bun run test
+      working-directory: javascript
+
+    - name: Lint
+      run: cargo clippy

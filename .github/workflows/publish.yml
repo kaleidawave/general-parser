@@ -1,0 +1,53 @@
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "major/minor/patch or semver"
+        required: false
+        default: none
+
+jobs:
+  publish:
+    permissions: write-all
+        
+    runs-on: ubuntu-latest
+
+    env: { GH_TOKEN: "${{ github.token }}" }
+
+    steps:
+      - id: checkout
+        uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+      - uses: kaleidawave/release-downloader@improvements
+        with: { items: 'kaleidawave/crates-release-gh-action@assets[crates-release]' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.x', registry-url: 'https://registry.npmjs.org' }
+      - run: npm install -g npm@latest
+
+      - name: Update version
+        id: update-version
+        run: crates-release change-version patch
+
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      - run: cargo publish --allow-dirty
+        env: { CARGO_REGISTRY_TOKEN: "${{ steps.auth.outputs.token }}" }
+
+      - name: Publish package on JSR
+        run: npx jsr publish --allow-dirty
+        working-directory: javascript
+
+      - name: Publish package on NPM
+        continue-on-error: true
+        run: npm publish
+        working-directory: javascript
+
+      - name: Push updated Cargo.toml
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "Release: ${{ steps.update-version.outputs.general-parser }}"
+          git push origin ${{ steps.checkout.outputs.ref }}
